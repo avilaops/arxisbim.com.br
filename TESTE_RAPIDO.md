@@ -2,32 +2,20 @@
 
 ## 1️⃣ Inicie o Backend
 
-Abra o PowerShell/CMD e execute:
+Prepare o banco e as dependências conforme o [README](README.md). Configure
+`API_TOKEN_PEPPER` em `.env.local` seguindo o [guia de tokens](backend/API_TOKEN_SETUP.md).
+Na raiz do clone, execute no PowerShell.
 
 ```powershell
-cd D:\Projetos\arxisvr\backend
-npm run dev
-```
-
-Você deve ver:
-```
-✅ Schema reconciler: no drift detected
-✅ Migration applied: 20260625_create_api_tokens_table.sql
-🚀 ArxisVR Backend API running at http://0.0.0.0:3001
+npm --prefix backend run dev
 ```
 
 ## 2️⃣ Inicie o Frontend
 
-Abra outro PowerShell/CMD:
+Em outro terminal, na raiz do clone, execute o comando abaixo.
 
 ```powershell
-cd D:\Projetos\arxisvr\frontend
-npm run dev
-```
-
-Você deve ver:
-```
-  Local:   http://localhost:5173/
+npm --prefix frontend run dev
 ```
 
 ## 3️⃣ Acesse a Aplicação
@@ -36,9 +24,7 @@ Abra no navegador: **http://localhost:5173**
 
 ## 4️⃣ Faça Login
 
-Se não estiver autenticado, faça login com:
-- Email: `test@arxisvr.dev` (ou qualquer email)
-- Senha: sua senha de teste
+Entre com uma conta de teste do ambiente local.
 
 ## 5️⃣ Acesse a Seção de API Tokens
 
@@ -51,7 +37,7 @@ Ou acesse direto: **http://localhost:5173/account?tab=tokens**
 
 ## 6️⃣ Crie um Token
 
-Clique em **"+ Novo Token"** e preencha:
+Abra o formulário de criação de acesso de integração e preencha os campos.
 
 - **Nome**: `Test Token`
 - **Ambiente**: `test`
@@ -62,13 +48,12 @@ Clique em **"Criar Token"**
 
 ## 7️⃣ Copie o Token
 
-Uma modal aparecerá mostrando o token **UMA VEZ**:
+A interface exibe o token uma única vez. Copie-o e, no PowerShell 7.1 ou superior,
+leia o valor sem exibi-lo nem gravá-lo no histórico de comandos.
 
+```powershell
+$token = Read-Host "Token de teste" -MaskInput
 ```
-[REDACTED]
-```
-
-Copie o token (botão "Copiar")
 
 ## 8️⃣ Verifique a Tabela
 
@@ -82,22 +67,22 @@ Note que o prefixo é **mascarado** - você não vê o token completo!
 
 ## 9️⃣ Teste a Autenticação com cURL
 
-Abra um terceiro PowerShell/CMD e teste:
+Use a mesma sessão do PowerShell.
 
-```bash
+```powershell
 # Token válido com escopo projects:read → 200 OK
-curl http://localhost:3001/api/v1/projects `
-  -H "Authorization: Bearer [REDACTED]"
+curl.exe -i http://localhost:3001/api/v1/projects `
+  -H "Authorization: Bearer $token"
 
 # Resultado esperado: 200 (com dados ou vazio)
 ```
 
 ### Token com Escopo Insuficiente
 
-```bash
+```powershell
 # Token SEM escopo projects:write
-curl -X POST http://localhost:3001/api/v1/projects `
-  -H "Authorization: Bearer [REDACTED]" `
+curl.exe -i -X POST http://localhost:3001/api/v1/projects `
+  -H "Authorization: Bearer $token" `
   -H "Content-Type: application/json" `
   -d '{"name":"Test Project"}'
 
@@ -107,9 +92,9 @@ curl -X POST http://localhost:3001/api/v1/projects `
 
 ### Token Inválido
 
-```bash
+```powershell
 # Token inválido
-curl http://localhost:3001/api/v1/projects `
+curl.exe -i http://localhost:3001/api/v1/projects `
   -H "Authorization: Bearer invalid_token"
 
 # Resultado esperado: 401 Unauthorized
@@ -126,13 +111,15 @@ Confirme a exclusão
 
 Tente usar o token revogado:
 
-```bash
-curl http://localhost:3001/api/v1/projects `
-  -H "Authorization: Bearer [REDACTED]"
+```powershell
+curl.exe -i http://localhost:3001/api/v1/projects `
+  -H "Authorization: Bearer $token"
 
 # Resultado esperado: 401 Unauthorized
 # {"error": "Unauthorized", "message": "Invalid or revoked API token"}
 ```
+
+Remova a variável da sessão com `Remove-Variable token`.
 
 ## 1️⃣2️⃣ Acesse a Documentação Interna
 
@@ -174,11 +161,7 @@ Após testar, marque os itens:
 ❌ Error: API_TOKEN_PEPPER não está configurado
 ```
 
-**Solução:** Já está configurado em `.env`. Tente:
-```bash
-rm backend/.env
-npm run dev
-```
+Verifique se `API_TOKEN_PEPPER` está definido no `.env.local` da raiz e reinicie o backend.
 
 ### Frontend não acha o backend
 

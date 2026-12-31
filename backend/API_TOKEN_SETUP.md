@@ -22,149 +22,28 @@ O sistema de API tokens do ArxisVR foi implementado seguindo as melhores prátic
 node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"
 ```
 
-Output exemplo:
-```
-HX8kL9mP2qR5sT7uV0wX1yZ3aB4cD6eF8gH9iJ0kL1mN2oP3qR4sT5uV6wX7yZ8aB9cD0eF
-```
+Guarde o valor gerado em `API_TOKEN_PEPPER` no `.env.local` da raiz.
+Use pelo menos 32 caracteres. O [serviço de tokens](src/modules/api-tokens/utils/generateApiToken.ts)
+usa essa chave para calcular o hash. Trocar a chave afeta os tokens existentes.
 
-### 1.2 Configurar .env
+## 2. Banco de dados
 
-```env
-# Backend
-API_TOKEN_PEPPER=HX8kL9mP2qR5sT7uV0wX1yZ3aB4cD6eF8gH9iJ0kL1mN2oP3qR4sT5uV6wX7yZ8aB9cD0eF
+Prepare o banco local conforme o [README](../README.md). Consulte a
+[migration dos tokens](migrations/20260625_create_api_tokens_table.sql)
+para verificar as tabelas `api_tokens` e `api_token_audit_logs`.
 
-# Frontend
-VITE_API_URL=http://localhost:3001/api/v1
-```
+## 3. Build e publicação
 
-### 1.3 Validação no Startup
-
-O backend DEVE validar o pepper na inicialização:
-
-```ts
-// backend/src/index.ts (no topo do try/catch)
-import { validateApiTokenPepper, initializeApiTokensService } from './core/validation/api-token-validation.js';
-
-try {
-  // Validar pepper ANTES de qualquer coisa
-  validateApiTokenPepper();
-  
-  // Inicializar serviço com validação
-  const apiTokensService = initializeApiTokensService();
-  setApiTokensService(apiTokensService);
-  
-  // ... resto do setup
-}
-```
-
-Se o pepper não estiver configurado:
-
-```
-❌ API_TOKEN_PEPPER não está configurado. Adicione ao .env:
-API_TOKEN_PEPPER=<use: node -e "...">
-```
-
----
-
-## 2. Banco de Dados
-
-### 2.1 Executar Migrations
-
-```bash
-npm run migrate
-```
-
-Cria:
-- `api_tokens` table (hash seguro, prefix, revoked_at)
-- `api_token_audit_logs` table (auditoria sem expor tokens)
-
-### 2.2 Estrutura das Tabelas
-
-**api_tokens:**
-```sql
-id (UUID) -- Token ID
-tenant_id (UUID) -- Organização
-name (VARCHAR) -- Nome do token
-prefix (VARCHAR) -- Prefixo público (arx_live_abc••••Z9K)
-token_hash (TEXT UNIQUE) -- Hash HMAC-SHA-256 (NUNCA plaintext)
-scopes (JSONB) -- Escopos ['projects:read', ...]
-environment (VARCHAR) -- 'live' | 'test'
-expires_at (TIMESTAMPTZ, nullable)
-last_used_at (TIMESTAMPTZ, nullable)
-last_used_ip (VARCHAR, nullable)
-revoked_at (TIMESTAMPTZ, nullable) -- Soft delete
-created_at (TIMESTAMPTZ)
-```
-
-**api_token_audit_logs:**
-```sql
-id (UUID) -- Log ID
-token_id (UUID) -- Referência (NULL para failed_auth)
-tenant_id (UUID) -- Organização
-user_id (UUID, nullable) -- User responsável
-action (VARCHAR) -- 'created' | 'revoked' | 'used' | 'failed_auth' | 'scope_denied'
-token_prefix (VARCHAR) -- Prefixo mascarado (NUNCA token completo)
-ip_address (VARCHAR) -- IP de origem
-user_agent (TEXT, nullable)
-error_message (TEXT, nullable)
-created_at (TIMESTAMPTZ)
-```
-
----
-
-## 3. Build & Deploy
-
-### 3.1 Desenvolvimento Local
-
-```bash
-# Backend
-cd backend
-npm install
-npm run dev
-
-# Frontend (em outro terminal)
-cd frontend
-npm install
-npm run dev
-```
-
-### 3.2 Build para Produção
-
-```bash
-# Backend
-npm run build
-npm run migrate  # Executar migrations
-npm run start
-
-# Frontend
-npm run build  # Gera dist/
-```
-
-### 3.3 Variáveis de Ambiente (Produção)
-
-```env
-# .env.production
-
-# API Token Security
-API_TOKEN_PEPPER=<gerar com: node -e "..."> # OBRIGATÓRIO, min 32 chars
-
-# Database
-DATABASE_URL=postgresql://user:pass@host/arxisvr
-
-# Frontend
-VITE_API_URL=https://api.arxisvr.com/api/v1
-```
-
-⚠️ **Nunca commite o pepper no git!** Use secrets do seu deployment (Render, Vercel, GitHub Actions, etc).
-
----
+Siga o [guia de CI](../documentation/CI-CD-ESTRATEGIA.md).
+No servidor, forneça `API_TOKEN_PEPPER` pelo ambiente do backend.
+Mantenha o valor fora do Git e do bundle do frontend.
 
 ## 4. Testando a API
 
 ### 4.1 Criar um Token (Interface)
 
 1. Acesse http://localhost:5173/account (aba "Tokens de API")
-2. Clique em "+ Novo Token"
+2. Abra o formulário de criação de acesso de integração
 3. Configure:
    - Nome: `Test Token`
    - Ambiente: `test`
@@ -172,9 +51,10 @@ VITE_API_URL=https://api.arxisvr.com/api/v1
    - Expira: deixar em branco
 4. Copie o token exibido (aparece UMA VEZ)
 
-Exemplo de token gerado:
-```
-[REDACTED]
+No Bash, leia o token de teste sem gravá-lo no histórico do terminal. Ao terminar, execute `unset ARXIS_TOKEN`.
+
+```bash
+read -rs -p "Token de teste: " ARXIS_TOKEN
 ```
 
 ### 4.2 Testar Autenticação com curl
@@ -183,7 +63,7 @@ Token válido com escopo `projects:read`:
 
 ```bash
 curl http://localhost:3001/api/v1/projects \
-  -H "Authorization: Bearer [REDACTED]"
+  -H "Authorization: Bearer $ARXIS_TOKEN"
 
 # Resposta esperada: 200 OK
 # [lista de projetos]
@@ -193,7 +73,7 @@ Token válido SEM escopo `projects:write`:
 
 ```bash
 curl -X POST http://localhost:3001/api/v1/projects \
-  -H "Authorization: Bearer [REDACTED]" \
+  -H "Authorization: Bearer $ARXIS_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"name":"Test Project"}'
 
@@ -218,7 +98,7 @@ Token revogado:
 # 2. Tente usar:
 
 curl http://localhost:3001/api/v1/projects \
-  -H "Authorization: Bearer [REDACTED]"
+  -H "Authorization: Bearer $ARXIS_TOKEN"
 
 # Resposta esperada: 401 Unauthorized
 # {"error": "Unauthorized", "message": "Invalid or revoked API token"}
@@ -266,9 +146,9 @@ curl http://localhost:3001/api/v1/projects \
 
 Antes de subir para produção:
 
-- [ ] `.env` tem `API_TOKEN_PEPPER` (min 32 chars)
+- [ ] O ambiente do backend tem `API_TOKEN_PEPPER` (min 32 chars)
 - [ ] `API_TOKEN_PEPPER` NÃO está no git (.gitignore ✓)
-- [ ] Database migrations rodaram (`npm run migrate`)
+- [ ] As migrations foram aplicadas ao banco
 - [ ] Backend inicia SEM erros (`npm run build && npm run start`)
 - [ ] Testou autenticação com curl (200, 401, 403)
 - [ ] Frontend acessa `/account` → aba "Tokens de API"
@@ -281,52 +161,10 @@ Antes de subir para produção:
 
 ---
 
-## 6. Integração com CI/CD (GitHub Actions)
+## 6. Integração com GitHub Actions
 
-```yaml
-# .github/workflows/deploy.yml
-
-name: Deploy
-
-on:
-  push:
-    branches: [main]
-
-env:
-  API_TOKEN_PEPPER: ${{ secrets.API_TOKEN_PEPPER }}
-
-jobs:
-  deploy:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v3
-      
-      - name: Build Backend
-        run: |
-          cd backend
-          npm ci
-          npm run build
-      
-      - name: Validate API_TOKEN_PEPPER
-        run: |
-          if [ -z "$API_TOKEN_PEPPER" ]; then
-            echo "ERROR: API_TOKEN_PEPPER not set in GitHub Secrets"
-            exit 1
-          fi
-          if [ ${#API_TOKEN_PEPPER} -lt 32 ]; then
-            echo "ERROR: API_TOKEN_PEPPER must be at least 32 characters"
-            exit 1
-          fi
-      
-      - name: Deploy to Production
-        run: npm run start
-```
-
-Configurar no GitHub:
-1. Settings → Secrets and Variables → Actions
-2. Novo secret: `API_TOKEN_PEPPER` = [valor gerado]
-
----
+Consulte o [workflow de CI](../.github/workflows/ci.yml). Use valores de teste
+exclusivos para a integração contínua e mantenha as chaves de produção no ambiente do serviço.
 
 ## 7. Monitoramento & Logs
 
@@ -371,21 +209,9 @@ ORDER BY created_at DESC;
 
 ## 8. Troubleshooting
 
-### Erro: "API_TOKEN_PEPPER não configurado"
+### API_TOKEN_PEPPER ausente
 
-```
-❌ API_TOKEN_PEPPER não está configurado. Adicione ao .env
-```
-
-**Solução:**
-
-```bash
-# Gerar pepper
-node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"
-
-# Adicionar ao .env
-echo "API_TOKEN_PEPPER=<valor gerado>" >> .env
-```
+Confira a configuração da seção 1 e reinicie o backend.
 
 ### Erro: "401 Unauthorized - Invalid API token format"
 

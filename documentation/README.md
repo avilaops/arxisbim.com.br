@@ -1,6 +1,6 @@
 # Documentação: ArxisVR
 
-**Última atualização:** 11/06/2026
+Atualizado em 31/12/2026.
 
 Toda documentação canônica do projeto vive nesta pasta.
 Uma única fonte de verdade por assunto. Sem versões paralelas.
@@ -16,7 +16,7 @@ Uma única fonte de verdade por assunto. Sem versões paralelas.
 | [`roadmap/ROADMAP.md`](roadmap/ROADMAP.md) | 32 sprints com critérios de aceite e marcos ★ |
 | [`changelog.md`](changelog.md) | Registro de decisões com data e motivo |
 | [`CI-CD-ESTRATEGIA.md`](CI-CD-ESTRATEGIA.md) | Pipeline, ambientes, como rodar localmente |
-| [`CUIDADOS_BEFORE_GIT.md`](CUIDADOS_BEFORE_GIT.md) | Checklist pré-commit, regras de deploy |
+| [`CUIDADOS_BEFORE_GIT.md`](CUIDADOS_BEFORE_GIT.md) | Histórico público, credenciais, sincronização e limpeza de branches |
 
 ---
 

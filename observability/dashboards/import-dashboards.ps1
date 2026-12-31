@@ -7,7 +7,7 @@
 
 .EXAMPLE
     .\import-dashboards.ps1
-    .\import-dashboards.ps1 -GrafanaUrl "http://localhost:3000" -ApiKey "your-api-key"
+    .\import-dashboards.ps1 -GrafanaUrl "http://localhost:3000" -ApiKey $env:GRAFANA_API_KEY
 #>
 
 param(
@@ -18,6 +18,10 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+
+if ([string]::IsNullOrWhiteSpace($ApiKey)) {
+    throw 'Defina GRAFANA_API_KEY ou forneça -ApiKey para importar os dashboards.'
+}
 
 Write-Host "`n╔════════════════════════════════════════════════════════════════╗" -ForegroundColor Cyan
 Write-Host "║          📊 ArxisVR - Grafana Dashboard Importer             ║" -ForegroundColor Cyan

@@ -2,22 +2,10 @@
 
 Sistema de autenticação e autorização via API tokens para integração programática com ArxisVR.
 
-## ⚡ Quick Start
+## Preparação
 
-```bash
-# Linux/macOS
-bash backend/setup.sh
-
-# Windows (PowerShell)
-# Seguir manualmente: backend/API_TOKEN_SETUP.md
-```
-
-Isso:
-1. ✅ Gera pepper seguro (48 bytes)
-2. ✅ Cria `.env` com `API_TOKEN_PEPPER`
-3. ✅ Instala dependências
-4. ✅ Compila backend
-5. ✅ Executa migrations
+Siga o [README](../README.md) para instalar as dependências e preparar o banco.
+Configure `API_TOKEN_PEPPER` conforme o [guia de tokens](API_TOKEN_SETUP.md).
 
 ## 🚀 Desenvolvimento
 
@@ -34,7 +22,7 @@ Acesse: http://localhost:5173
 ## 📝 Criar um Token
 
 1. Acesse **Configurações** → **Tokens de API**
-2. Clique em **+ Novo Token**
+2. Abra o formulário de criação de acesso de integração
 3. Configure:
    - Nome: `My Integration`
    - Ambiente: `test` (para dev)
@@ -42,18 +30,22 @@ Acesse: http://localhost:5173
    - Expira em: deixar vazio (nunca)
 4. **Copie o token** (aparece UMA VEZ)
 
-Token gerado: `[REDACTED]`
+No Bash, leia o token de teste sem gravá-lo no histórico do terminal. Ao terminar, execute `unset ARXIS_TOKEN`.
+
+```bash
+read -rs -p "Token de teste: " ARXIS_TOKEN
+```
 
 ## 🧪 Testar a API
 
 ```bash
 # Token com escopo projects:read → 200 OK
 curl http://localhost:3001/api/v1/projects \
-  -H "Authorization: Bearer [REDACTED]"
+  -H "Authorization: Bearer $ARXIS_TOKEN"
 
 # Token sem escopo projects:write → 403 Forbidden
 curl -X POST http://localhost:3001/api/v1/projects \
-  -H "Authorization: Bearer [REDACTED]" \
+  -H "Authorization: Bearer $ARXIS_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"name":"Test"}'
 

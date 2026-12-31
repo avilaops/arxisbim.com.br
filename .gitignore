@@ -12,6 +12,9 @@ yarn-error.log
 !.env.example
 # Sem segredo: so VITE_* que ja vao no bundle publico.
 !frontend/.env.production
+/current_env.json
+/new_env.json
+/.agents/history/
 
 # IDE
 .vscode/

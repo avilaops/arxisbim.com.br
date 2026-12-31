@@ -28,86 +28,51 @@ Plataforma de decisão baseada em modelos BIM, IFC nativo, planejamento 4D e or�
 
 ---
 
-## Arquitetura
+## Contribuir e executar localmente
 
-```
-arxisvr.avilaops.com       (Cloudflare Pages, a sair)
-Frontend: Vite MPA + Three.js + IFC
+O código está em [avilaops/arxisbim.com.br](https://github.com/avilaops/arxisbim.com.br).
+Se você tem um clone anterior à limpeza de 31/12/2026, leia o
+[guia de sincronização](documentation/CUIDADOS_BEFORE_GIT.md) antes do push.
 
-        │ HTTPS / WSS
-
-api.arxisvr.avilaops.com   (Hetzner, servidor orquestrador, Fastify)
-Backend: auth · tenants · BIM · observability
-WebSocket (signaling/realtime: rooms, avatar_update, chat) no mesmo serviço
-PostgreSQL (container arxisvr-db) · storage local em volume
-```
-
-> Só existem 2 serviços em produção: o frontend e o backend. NÃO há serviço de
-> signaling separado, o WebSocket é servido pelo backend. O diretório
-> `signaling-server/` é apenas dev local (porta 3002).
-
-> **O Render acabou.** Desde 01/09/2026 a API roda no servidor orquestrador
-> (`23.88.60.193`, o mesmo do n8n e da observabilidade), em `/opt/arxisvr`,
-> atrás do Caddy do stack de observabilidade. Ver `deploy/`.
-
-> **Infra congelada (02/09/2026).** Tudo em Docker, com **Postgres 18.6**. A
-> saída do Docker (PM2 + Postgres no host) foi medida e recusada: ela não
-> elimina o daemon, então o ganho de RAM é ~zero. Ver
-> `documentation/DECISAO-saida-do-docker.md`. Nada de PM2, nada de Postgres no
-> host, nada de mexer no Caddy sem necessidade medida.
->
-> Deploy é **manual**: `./deploy/deploy.sh [api|web]` — CI verde não publica
-> nada. O Actions, esse **voltou a rodar** (o bloqueio por billing de 02/09 não
-> vale mais): `.github/workflows/ci.yml` barra merge com type-check e build dos
-> dois lados, mais os 358 testes do backend contra um Postgres de verdade. Ver
-> `documentation/CI-CD-ESTRATEGIA.md`.
-
-> **Histórico de 02/09/2026:** a auditoria encontrou os quatro marcos ainda
-> não comprovados e grande volume de frontend fora do build. Esse diagnóstico
-> orientou as entregas seguintes; os estados atuais de S12/S18/S26 estão nas
-> provas datadas e no roadmap atualizado.
-
-> **Domínios canônicos:** o produto é `arxisbim.com.br`; a casa é
-> `avilaops.com`. Nunca usar `avila.inc`.
-
----
-
-## Quick start
+Use Node.js 24, como no CI, e npm 11. O `.nvmrc` ainda indica Node 20,
+abaixo do mínimo declarado no `package.json`. Prepare um banco PostgreSQL
+local vazio e instale o cliente `psql`.
 
 ```bash
-# Infra local (Postgres + MinIO)
-docker compose -f docker-compose.dev.yml up -d
-
-# Backend
-cd backend
-cp .env.example .env     # ajustar DATABASE_URL
-npm install
-npm run migrate
-npm run dev
-
-# Frontend
-cd frontend
-npm install
-npm run dev
+git clone https://github.com/avilaops/arxisbim.com.br.git
+cd arxisbim.com.br
+npm --prefix backend ci
+npm --prefix frontend ci
+cp .env.example .env.local
 ```
 
-Node: ver `.nvmrc` (20.x). Package manager: `npm`.
+Ajuste `DATABASE_URL`, `JWT_SECRET` e `JWT_REFRESH_SECRET` em `.env.local`.
+Use valores exclusivos para desenvolvimento. Para preparar o banco vazio,
+defina a mesma `DATABASE_URL` na sessão Bash e execute na raiz do clone.
 
----
+```bash
+: "${DATABASE_URL:?Defina a conexão do banco local}"
+for arquivo in backend/migrations/*.sql; do
+  psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -f "$arquivo" || break
+done
+```
+
+Após concluir todas as migrations, execute `npm --prefix backend run dev` e
+`npm --prefix frontend run dev` em terminais separados. Para testes, use um
+[banco independente](documentation/CI-CD-ESTRATEGIA.md).
 
 ## Variáveis de ambiente
 
-### Frontend (Vite / GitHub Actions)
+### Frontend
 
-| Var | Produção |
-|---|---|
-| `VITE_API_URL` | `https://api.arxisvr.avilaops.com` |
-| `VITE_WS_URL` | `wss://api.arxisvr.avilaops.com` |
+`frontend/.env.production` define `VITE_SITE_URL=https://arxisbim.com.br`.
+O [configurador do site](frontend/src/config/site.config.ts) resolve as origens
+da API e do WebSocket em execução. Variáveis `VITE_*` ficam visíveis no navegador.
 
 ### Backend
 
-Em produção ficam em `/opt/arxisvr/.env` no servidor orquestrador (chmod 600),
-lidos pelo compose. Não há painel de provedor.
+O [carregador de desenvolvimento](backend/src/env.ts) lê `.env.local` na raiz.
+Em produção, forneça os segredos pelo ambiente do serviço.
 
 | Var | Descrição |
 |---|---|
@@ -128,19 +93,12 @@ lidos pelo compose. Não há painel de provedor.
 
 ---
 
-## Deploy
+## Integração e deploy
 
-| Serviço | Trigger | Como |
-|---|---|---|
-| Backend | Manual | `./deploy/deploy.sh` (tar por SSH, build no servidor, `docker compose up -d`) |
-| Frontend | Manual | Ainda no Cloudflare Pages, e o auto-deploy por GitHub Actions está parado desde 07/06/2026 porque a conta do GitHub está bloqueada por billing |
-
-O backend vive em `/opt/arxisvr` no servidor orquestrador: `arxisvr-api` mais
-`arxisvr-db` (Postgres dedicado), sem porta publicada no host. Quem termina TLS
-é o Caddy do stack `/opt/observabilidade`, que entra na rede `arxisvr_default`.
-As migrations rodam sozinhas no boot.
-
----
+O [GitHub Actions](https://github.com/avilaops/arxisbim.com.br/actions)
+executa a integração contínua e um fluxo separado para produção. O envio
+por SSH depende do build e dos segredos configurados. Confira a
+[estratégia de CI e publicação](documentation/CI-CD-ESTRATEGIA.md).
 
 ## Auth
 
@@ -180,20 +138,11 @@ Testar local: `PORT=3002 node signaling-server/server.js` + `VITE_WS_URL=ws://lo
 
 ---
 
-## Checklist de sessão
+## Verificação da API
 
 ```bash
-# 1. Backend vivo?
-curl https://api.arxisvr.avilaops.com/health
-
-# 2. Último deploy frontend
-# → github.com/AvilaOps/arxisvr/actions
-
-# (O WebSocket/signaling é o próprio backend: coberto pelo check 1.
-#  Keep-alive externo: Cloudflare Worker arxisvr-keepalive, cron */10.)
+curl -fsS https://api.arxisbim.com.br/health/live
 ```
-
----
 
 ## Documentação
 
@@ -204,4 +153,4 @@ curl https://api.arxisvr.avilaops.com/health
 | [`documentation/roadmap/ROADMAP.md`](documentation/roadmap/ROADMAP.md) | 32 sprints com critérios de aceite |
 | [`documentation/changelog.md`](documentation/changelog.md) | Decisões com data e motivo |
 | [`documentation/CI-CD-ESTRATEGIA.md`](documentation/CI-CD-ESTRATEGIA.md) | Pipeline CI/CD + como rodar local |
-| [`documentation/CUIDADOS_BEFORE_GIT.md`](documentation/CUIDADOS_BEFORE_GIT.md) | Checklist pré-commit |
+| [`documentation/CUIDADOS_BEFORE_GIT.md`](documentation/CUIDADOS_BEFORE_GIT.md) | Credenciais, sincronização e limpeza de branches |

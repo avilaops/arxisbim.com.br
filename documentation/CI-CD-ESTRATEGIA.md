@@ -1,172 +1,65 @@
-# CI/CD e Operações: ArxisVR
+# CI e publicação do ArxisVR
 
-**Última atualização:** 19/09/2026
+Atualizado em 31/12/2026. Os fluxos ficam em
+[GitHub Actions](https://github.com/avilaops/arxisbim.com.br/actions).
+Consulte o resultado de cada execução para o commit enviado.
 
-> **O Actions voltou a rodar.** O bloqueio por billing que congelou tudo em
-> 02/09 não vale mais: o workflow `CI` executou e passou no PR #28 em
-> 19/09/2026. O aviso anterior ("nenhum Actions executa") ficava aqui e no
-> README, e induzia a não olhar para o CI — conferir o run antes de repetir a
-> afirmação.
->
-> **O que o CI barra hoje** (`.github/workflows/ci.yml`, três jobs):
->
-> | Job | Bloqueia o merge | Só informa |
-> |---|---|---|
-> | Frontend | type-check, build | lint (100 erros), testes (17 de 76 arquivos vermelhos) |
-> | Backend | type-check, migrations, **testes (358)**, build, smoke em `/health/live` | — |
-> | Signaling | `node --check server.js` | — |
->
-> Lint e testes do frontend nascem informativos de propósito: a `main` não está
-> verde neles, e portão que nasce vermelho ensina o time a ignorar CI. As duas
-> dívidas são da árvore órfã (dependências que nunca entraram no
-> `package.json`, casos ainda escritos para Jest), não do código que vai a
-> produção. Quando caírem, tira-se o `continue-on-error`.
->
-> **Deploy continua manual:** `./deploy/deploy.sh [api|web]`, em Docker no
-> orquestrador `23.88.60.193`, com **Postgres 18.6**. CI verde não publica
-> nada. Ver `documentation/DECISAO-saida-do-docker.md` e
-> `AUDIT-2026-09-01-retomada.md`.
->
-> **Testes do backend exigem banco.** O CI sobe um serviço Postgres 18.6 e
-> aplica as 60 migrations antes do `npm test` — sem isso 35 arquivos quebram em
-> `relation "tenants" does not exist`, e com credencial trocada os 75 morrem em
-> `password authentication failed`. Local: mesmo caminho, ou
-> `TEST_DATABASE_URL` apontando para outro banco de teste.
+## Verificações de integração
 
----
+O [workflow de CI](../.github/workflows/ci.yml) usa Node.js 24 e npm.
+Ele roda em pull requests para `main` e em pushes para `main`, `chore/**`,
+`feat/**`, `fix/**`, `ci/**` e `claude/**`.
 
-## Princípio
+| Componente | Verificações |
+| --- | --- |
+| Frontend | Lint, tipos, testes Vitest e build Vite |
+| Backend | Tipos, migrations, testes Vitest, build e resposta de `/health/live` |
+| Signaling local | Sintaxe de `server.js` com `node --check` |
 
-> CI nativo para velocidade. Container para fidelidade.
+O CI usa um serviço PostgreSQL 18.6 descartável. Os testes de backend
+precisam de um banco separado. Nunca use a conexão de produção.
 
-Duas responsabilidades separadas, dois mecanismos. Não tentar fazer um só resolver os dois.
+## Executar localmente
 
----
-
-## Decisões vigentes
-
-| Decisão | Status |
-|---|---|
-| `npm` como package manager | Ativo |
-| CI nativo (não em container) | Ativo |
-| Postgres via `services:` no GitHub Actions | Ativo |
-| Docker para ambiente local (dev) | Ativo |
-| Deploy no Render via push na main | Ativo |
-| Migração para pnpm | Adiado |
-| Containerização completa do CI | Adiado |
-
----
-
-## Fases CI/CD
-
-| Fase | Ação | Status |
-|---|---|---|
-| 1 | Postgres service + remover `continue-on-error` do type-check | ✅ Concluído |
-| 1.5 | `.nvmrc` + `engines` + `packageManager` | ✅ Concluído |
-| 2 | `docker-compose.dev.yml` (postgres + minio) | ✅ Concluído |
-| 3 | `Dockerfile` multi-stage por package | ✅ Concluído |
-| 4 | CI executa smoke contra container gerado | ✅ Concluído |
-
----
-
-## Como rodar o backend localmente
-
-### 1. Infra local (Postgres + MinIO)
+Na raiz do clone, use Bash com Node.js 24, npm e o cliente `psql`.
+Crie um banco vazio para testes e defina `TEST_DATABASE_URL` na sessão.
+O bloco aplica as migrations uma vez, em ordem de nome, como no CI.
+Se o banco já estiver preparado, pule o laço de migrations.
 
 ```bash
-docker compose -f docker-compose.dev.yml up -d
+set -e
+: "${TEST_DATABASE_URL:?Defina a conexão do banco de teste}"
+npm --prefix frontend ci
+npm --prefix frontend run lint
+npm --prefix frontend run typecheck
+npm --prefix frontend test
+npm --prefix frontend run build
+
+npm --prefix backend ci
+npm --prefix backend run type-check
+for arquivo in backend/migrations/*.sql; do
+  psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -q -f "$arquivo"
+done
+npm --prefix backend test
+npm --prefix backend run build
+node --check signaling-server/server.js
 ```
 
-Parar:
-```bash
-docker compose -f docker-compose.dev.yml down
-```
+O teste de inicialização do backend no CI também define `DATABASE_URL`,
+`JWT_SECRET` e `JWT_REFRESH_SECRET` exclusivos para o teste, inicia o
+processo e consulta `/health/live`. Veja os passos completos no workflow.
 
-Resetar volumes (apaga dados):
-```bash
-docker compose -f docker-compose.dev.yml down -v
-```
+## Publicação e branches
 
-Endpoints:
-- Postgres: `postgres://arxisvr:arxisvr@localhost:5432/arxisvr`
-- MinIO API: `http://localhost:9000`
-- MinIO console: `http://localhost:9001` (minioadmin / minioadmin)
+O [workflow de produção](../.github/workflows/deploy-prod.yml) aceita
+disparo manual e pushes na `main`. Ele ignora pushes que alteram somente
+Markdown, `.gitignore` ou arquivos em `documentation/`. A etapa de SSH
+depende do build e dos segredos `PROD_SERVER_HOST`, `PROD_SERVER_USER`
+e `PROD_SERVER_SSH_KEY`. Sem eles, a etapa é pulada. Confira a etapa
+**Deploy via SSH** e a saúde do serviço antes de anunciar uma publicação.
 
-### 2. Variáveis de ambiente
-
-```bash
-cp backend/.env.example backend/.env
-```
-
-Ajuste `DATABASE_URL` conforme o passo 1.
-
-### 3. Migrations
-
-```bash
-cd backend && npm run migrate
-```
-
-### 4. Backend dev
-
-```bash
-cd backend && npm run dev
-```
-
-### 5. Testes
-
-```bash
-cd backend && npm test
-```
-
----
-
-## Configuração do workflow GitHub Actions
-
-```yaml
-jobs:
-  build:
-    runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:18.6
-        env:
-          POSTGRES_PASSWORD: postgres
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-        ports:
-          - 5432:5432
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version-file: '.nvmrc'
-          cache: 'npm'
-      - run: npm ci
-        working-directory: backend
-      - run: npm run type-check
-        working-directory: backend
-        # SEM continue-on-error, type errors devem quebrar CI
-```
-
----
-
-## Render: variáveis de ambiente
-
-**CRÍTICO:** `PUT /v1/services/{id}/env-vars` **substitui todas as variáveis**.
-Sempre enviar a lista completa ao atualizar qualquer variável.
-Enviar apenas as variáveis novas apaga todas as demais.
-
-Deploy automático em push na `main`. Verificar health check após cada push.
-
----
-
-## O que não fazer
-
-- Não pular Fase 1.5 → drift de Node aparece semanas depois
-- Não criar `Dockerfile` na raiz do monorepo (um por package)
-- Não migrar para pnpm junto com mudança de CI
-- Não escrever "ambiente idêntico" em doc, dev nunca é igual ao CI
-- Não rodar smoke contra container sem antes validar em dev
+O [workflow de limpeza](../.github/workflows/cleanup-merged-branch.yml)
+processa branches internas de pull requests mesclados e verifica branches
+já integradas após pushes na `main`. Consulte o
+[guia de sincronização](CUIDADOS_BEFORE_GIT.md) para revisar conflitos,
+credenciais e clones anteriores à limpeza do histórico.

@@ -5,6 +5,19 @@ Uma entrada por decisão. Atualizar este arquivo quando uma decisão anterior fo
 
 ---
 
+## 2026-12-31
+
+### Histórico público e credenciais
+
+A revisão antes do primeiro push para o repositório público encontrou
+credenciais em arquivos, mensagens e metadados do Git. A limpeza preservou
+os 573 commits e os 31 merges. Os hashes afetados mudaram e as assinaturas
+anteriores perderam a validade. Quem tem uma cópia anterior deve seguir o
+[guia de sincronização](CUIDADOS_BEFORE_GIT.md) antes de enviar alterações.
+
+O importador do Grafana recebe a chave por `GRAFANA_API_KEY` ou `-ApiKey`.
+A remoção dos valores do Git não revoga as credenciais nos provedores.
+
 ## 2026-09-17
 
 ### Domínio próprio: `arxisbim.com.br` passa a ser o canônico
